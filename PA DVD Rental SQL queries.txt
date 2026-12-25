@@ -1,0 +1,110 @@
+--Section A1--
+
+CREATE TABLE category_detail (
+	category_id INT,
+	name VARCHAR(25),
+	total_revenue VARCHAR(25),
+	year VARCHAR(4),
+	PRIMARY KEY (category_id)
+	FOREIGN KEY (category_id, name) REFERENCES category(category_id, name)
+);
+
+CREATE TABLE category_summary (
+	store_id INT
+	category_name VARCHAR(25),
+	year VARCHAR(4),
+	PRIMARY KEY (store_id),
+	FOREIGN KEY (store_id) REFERENCES store(store_id)
+);
+
+INSERT INTO category_detail
+SELECT c.category_id, c.name, SUM(p.amount) AS total_revenue
+FROM category c
+    INNER JOIN film_category fc ON c.category_id = fc.category_id
+    INNER JOIN inventory i ON fc.film_id = i.film_id
+    INNER JOIN rental r ON i.inventory_id = r.inventory_id
+    INNER JOIN payment p ON r.rental_id = p.rental_id
+WHERE p.payment_date BETWEEN '2005-01-01' AND '2005-12-31'
+GROUP BY
+    c.name, c.category_id
+ORDER BY 
+	Total_revenue DESC;
+
+
+SELECT
+    c.name AS Genre,
+    SUM(p.amount) AS Total_revenue,
+    i.store_id AS store
+FROM
+    category c
+    INNER JOIN film_category fc ON c.category_id = fc.category_id
+    INNER JOIN inventory i ON fc.film_id = i.film_id
+    INNER JOIN rental r ON i.inventory_id = r.inventory_id
+    INNER JOIN payment p ON r.rental_id = p.rental_id
+WHERE 
+	p.payment_date BETWEEN '2005-01-01' AND '2005-12-31'
+GROUP BY 
+    c.name, i.store_id
+ORDER BY 
+	Total_revenue DESC
+LIMIT 2;
+
+
+-- NEW SECTION--
+
+SELECT
+    c.category_id,
+    c.name,
+    p.rental_id,
+    p.amount
+FROM
+    category c
+    INNER JOIN film_category fc ON c.category_id = fc.category_id
+    INNER JOIN inventory i ON fc.film_id = i.film_id
+    INNER JOIN rental r ON i.inventory_id = r.inventory_id
+    INNER JOIN payment p ON r.rental_id = p.rental_id
+WHERE 
+	p.payment_date BETWEEN '2005-01-01' AND '2005-12-31';
+    
+CREATE TABLE category_detail (
+    category_id SMALLINT,
+    name VARCHAR(25),
+    rental_id INT,
+    amount DECIMAL(5,2) );
+    
+INSERT INTO category_detail
+	SELECT
+	c.category_id,
+    c.name,
+    p.rental_id,
+    p.amount
+FROM
+    category c
+    INNER JOIN film_category fc ON c.category_id = fc.category_id
+    INNER JOIN inventory i ON fc.film_id = i.film_id
+    INNER JOIN rental r ON i.inventory_id = r.inventory_id
+    INNER JOIN payment p ON r.rental_id = p.rental_id
+WHERE 
+	p.payment_date BETWEEN '2005-01-01' AND '2005-12-31';
+
+SELECT * FROM category_detail;
+
+CREATE TABLE category_summary (
+	category_id TINYINT,
+    name VARCHAR(25),
+    total_revenue DECIMAL(5,2));
+    
+CREATE OR REPLACE FUNCTION insert_trigger_function()
+RETURNS TRIGGER
+LANGUAGE PLPGSQL
+AS $$
+BEGIN 
+DELETE FROM category_summary;
+INSERT INTO category_summary
+SELECT category_id, name, SUM(amount)
+FROM category_detail
+GROUP BY category_id, name;
+RETURN NEW;
+END;
+$$
+		

@@ -1,0 +1,135 @@
+--Raw Data SQL--
+
+SELECT
+    c.category_id,
+    c.name,
+    i.store_id,
+    p.amount
+FROM
+    category c
+    LEFT JOIN film_category fc ON c.category_id = fc.category_id
+    INNER JOIN inventory i ON fc.film_id = i.film_id
+    INNER JOIN rental r ON i.inventory_id = r.inventory_id
+    INNER JOIN payment p ON r.rental_id = p.rental_id;
+*This query is raw data showing all the transactions in the database according to category and store.*
+
+SELECT
+    c.category_id,
+    c.name,
+    SUM(p.amount)
+FROM
+    category c
+    LEFT JOIN film_category fc ON c.category_id = fc.category_id
+    INNER JOIN inventory i ON fc.film_id = i.film_id
+    INNER JOIN rental r ON i.inventory_id = r.inventory_id
+    INNER JOIN payment p ON r.rental_id = p.rental_id
+GROUP BY 1, 2 
+ORDER BY SUM(p.amount) DESC;
+
+*This query will summarize the previous table by showing the total amount of money made by each category.*
+
+--User-defined Function--
+
+CREATE OR REPLACE FUNCTION payment_month(payment_date TIMESTAMP with out time zone)
+RETURNS INT
+LANGUAGE plpgsql
+AS $$
+DECLARE month_of_sale INT;
+BEGIN 
+	SELECT EXTRACT(MONTH FROM payment_date)
+	INTO month_of_sale;
+RETURN month_of_sale;
+END;
+$$;
+
+SELECT payment_month('2007-05-12'); *used to test the function*
+
+--Detail and Summary Table--
+
+CREATE TABLE category_detail AS 
+SELECT
+    c.category_id,
+    c.name,
+    i.store_id,
+    p.amount,
+    payment_month(p.payment_date)
+FROM
+    category c
+    LEFT JOIN film_category fc ON c.category_id = fc.category_id
+    INNER JOIN inventory i ON fc.film_id = i.film_id
+    INNER JOIN rental r ON i.inventory_id = r.inventory_id
+    INNER JOIN payment p ON r.rental_id = p.rental_id
+WHERE p.payment_date BETWEEN '2007-01-01' AND '2007-12-31';
+
+CREATE TABLE category_summary AS
+SELECT category_id, name, SUM(amount)
+FROM category_detail
+GROUP BY 1, 2
+ORDER BY 1, 2 DESC;
+
+SELECT * FROM category_detail;
+SELECT * FROM category_summary;
+
+--Trigger Function--
+
+CREATE OR REPLACE FUNCTION insert_trigger_function()
+RETURN TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+DELETE FROM category_summary;
+INSERT INTO category_summary
+SELECT category_id, name, SUM(amount)
+FROM category_detail
+GROUP BY 1, 2
+ORDER BY SUM(amount) DESC;
+RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER update_summary
+     AFTER INSERT ON category_detail;
+     FOR EACH ROW
+     EXECUTE FUNCTION insert_trigger_function();
+
+SELECT * FROM category_detail;
+INSERT INTO category_detail VALUES('1', 'Action', '2', '7.99', '5');
+SELECT * FROM category_summary;
+
+*This trigger should automatically update the summary table when values are inserted into the detail table*
+
+--Procedure--
+
+CREATE OR REPLACE PROCEDURE refresh_category_tables()
+LANGUAGE plpgsql
+AS $$
+BEGIN
+DELETE FROM category_detail;
+DELETE FROM category_summary;
+INSERT INTO category_detail
+SELECT
+    c.category_id,
+    c.name,
+    i.store_id,
+    p.amount,
+    payment_month(payment_date)
+FROM
+    category c
+    LEFT JOIN film_category fc ON c.category_id = fc.category_id
+    INNER JOIN inventory i ON fc.film_id = i.film_id
+    INNER JOIN rental r ON i.inventory_id = r.inventory_id
+    INNER JOIN payment p ON r.rental_id = p.rental_id;
+
+INSERT INTO category_summary 
+SELECT
+    category_id,
+    name,
+    SUM(amount)
+FROM category_detail
+GROUP BY 1, 2 
+ORDER BY SUM(amount) DESC;
+RETURN;
+END;
+$$;
+
+
